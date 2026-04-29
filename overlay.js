@@ -162,16 +162,12 @@ function onResults(results) {
   elHandTxt.classList.add('active');
   elNoHand.style.display = 'none';
 
-  // Primary hand → gesture classification → one fader controlled by hand height
+  // Primary hand → pinch distance per finger controls each parameter
   drawSkeleton(lms[0], '#00ffc8');
 
-  const activeParam = classifyGesture(lms[0]);
-  const hv          = getHandHeight(lms[0]);
-
-  if (activeParam) {
-    controls[activeParam] = smooth[activeParam].update(hv);
-    activeControl = activeParam;
-  }
+  const vals = extractPinchValues(lms[0]);
+  Object.assign(controls, vals);
+  activeControl = null; // all faders active simultaneously — no single selection
 
   updateFaders();
 
@@ -181,49 +177,51 @@ function onResults(results) {
     sendToYouTube('CONTROLS', { values: { ...controls } });
   }
 
-  // One-handed fist on single hand = play/pause
+  // Second hand fist = play/pause
   if (lms.length > 1) {
     drawSkeleton(lms[1], '#ff6b35');
     checkFist(lms[1]);
-  } else {
-    checkFist(lms[0]); // fist on primary hand also works
   }
 }
 
-// ─── Gesture classifier ───────────────────────────────────────────────────────
-// Makes ONE gesture at a time → selects a parameter.
-// Then raise/lower your whole hand to set the value.
+// ─── Pinch distance controls ─────────────────────────────────────────────────
+// Measures the 2-D distance between the THUMB TIP (lm[4]) and each finger tip.
+// Close / pinched → 0   |   Spread apart → 1
 //
-//  ✋  3-4 fingers up    →  VOL   (index)
-//  ✌️  index + middle    →  PITCH (middle)
-//  ☝️  index only        →  BASS  (ring)
-//  🤙  pinky only        →  TREBLE (pinky)
-//  👍  thumb up          →  SPEED  (thumb)
-//  (anything else)       →  hold current values
-function classifyGesture(lm) {
-  // Finger is "up" when tip is meaningfully above its PIP joint
-  const up = (tipI, pipI) => lm[tipI].y < lm[pipI].y - 0.03;
+// Normalised by the hand's own size (wrist→middle-MCP distance) so the values
+// stay the same regardless of how far the hand is from the camera.
+//
+//  Thumb ↔ Index   (8)  →  VOL   (index)
+//  Thumb ↔ Middle (12)  →  PITCH (middle)
+//  Thumb ↔ Ring   (16)  →  BASS  (ring)
+//  Thumb ↔ Pinky  (20)  →  TREBLE (pinky)
+//  Hand tilt angle       →  SPEED  (thumb)
+function extractPinchValues(lm) {
+  const thumb = lm[4];
 
-  const idx = up(8,  6);
-  const mid = up(12, 10);
-  const rng = up(16, 14);
-  const pky = up(20, 18);
-  const thm = lm[4].y < lm[2].y - 0.05; // thumb tip well above its MCP
+  // Reference: wrist (0) to middle-MCP (9) — scales with camera distance
+  const handSize = dist2D(lm[0], lm[9]) || 0.01;
+  const maxSpread = handSize * 1.7; // thumb-to-fingertip at max open ≈ 1.7× handSize
 
-  const n = [idx, mid, rng, pky].filter(Boolean).length;
+  // Hand tilt for speed:
+  // vector from wrist(0) to index-MCP(5); angle maps 0(flat) → 0.5(vertical) → 1.0(inverted)
+  const dx    = lm[5].x - lm[0].x;
+  const dy    = lm[5].y - lm[0].y;
+  const angle = Math.atan2(-dy, dx); // positive = up; range −π to +π
+  const tilt  = clamp((angle + Math.PI / 2) / Math.PI, 0, 1);
 
-  if (n >= 3)                           return 'index';  // ✋ open palm  → VOL
-  if (idx && mid && !rng && !pky)       return 'middle'; // ✌️ peace      → PITCH
-  if (idx && !mid && !rng && !pky)      return 'ring';   // ☝️ point      → BASS
-  if (pky && !idx && !mid)              return 'pinky';  // 🤙 pinky      → TREBLE
-  if (thm && !idx && !mid && !rng)      return 'thumb';  // 👍 thumbs up  → SPEED
-  return null; // hold current values
+  return {
+    index:  smooth.index .update(clamp(dist2D(thumb, lm[8])  / maxSpread, 0, 1)),
+    middle: smooth.middle.update(clamp(dist2D(thumb, lm[12]) / maxSpread, 0, 1)),
+    ring:   smooth.ring  .update(clamp(dist2D(thumb, lm[16]) / maxSpread, 0, 1)),
+    pinky:  smooth.pinky .update(clamp(dist2D(thumb, lm[20]) / maxSpread, 0, 1)),
+    thumb:  smooth.thumb .update(tilt),
+  };
 }
 
-// Hand height: wrist near top of frame = 1.0, near bottom = 0.0
-// Active range: wrist between y=0.75 (hand low) and y=0.10 (hand high)
-function getHandHeight(lm) {
-  return clamp((0.75 - lm[0].y) / 0.65, 0, 1);
+// 2-D Euclidean distance between two MediaPipe landmarks
+function dist2D(a, b) {
+  return Math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2);
 }
 
 // ─── Fist detection ───────────────────────────────────────────────────────────

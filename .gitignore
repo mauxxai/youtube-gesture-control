@@ -1,0 +1,8 @@
+# Old @mediapipe/hands 0.4 files — replaced by Tasks Vision
+lib/hands.js
+lib/hands_solution_simd_wasm_bin.js
+lib/hands_solution_simd_wasm_bin.wasm
+lib/hands_solution_wasm_bin.js
+lib/hands_solution_wasm_bin.wasm
+lib/hands_solution_packed_assets_loader.js
+lib/hands_solution_packed_assets.data

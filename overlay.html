@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Gesture Control</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap');
+
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --bg:     #000000;
+    --panel:  #0a0a12;
+    --border: rgba(0, 255, 200, 0.14);
+    --accent: #00ffc8;
+    --vol:    #00ffc8;
+    --pitch:  #ff6b35;
+    --bass:   #a855f7;
+    --treb:   #3b82f6;
+    --spd:    #fbbf24;
+    --text:   #d0d0d0;
+    --muted:  #383838;
+  }
+
+  html, body {
+    width: 340px;
+    height: 460px;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Space Mono', 'Courier New', monospace;
+    font-size: 10px;
+    user-select: none;
+  }
+
+  /* CRT scanlines overlay */
+  body::after {
+    content: '';
+    position: fixed; inset: 0;
+    background: repeating-linear-gradient(
+      transparent, transparent 2px,
+      rgba(0,0,0,0.12) 2px, rgba(0,0,0,0.12) 4px
+    );
+    pointer-events: none;
+    z-index: 999;
+  }
+
+  /* ── Header ── */
+  #header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 12px;
+    height: 36px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .logo {
+    display: flex; align-items: center; gap: 7px;
+    font-size: 9px; letter-spacing: 2.5px;
+    text-transform: uppercase; color: var(--accent); font-weight: 700;
+  }
+
+  .logo-dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--accent), 0 0 16px var(--accent);
+    animation: blink 2s ease infinite;
+  }
+
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.35} }
+
+  .hdr-btns { display: flex; gap: 6px; }
+
+  .hbtn {
+    background: none; border: 1px solid var(--muted);
+    color: var(--muted); width: 20px; height: 20px;
+    border-radius: 4px; cursor: pointer;
+    font-size: 9px; display: flex; align-items: center; justify-content: center;
+    transition: all .15s;
+  }
+  .hbtn:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* ── Camera ── */
+  #cam-wrap {
+    position: relative; width: 340px; height: 176px;
+    background: #000; overflow: hidden; flex-shrink: 0;
+  }
+
+  #input-video {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; transform: scaleX(-1); opacity: .75;
+  }
+
+  #output-canvas {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    transform: scaleX(-1);
+  }
+
+  #no-hand-msg {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 8px; letter-spacing: 2px; color: var(--muted); text-transform: uppercase;
+  }
+
+  #cam-rec {
+    position: absolute; top: 8px; right: 10px;
+    font-size: 7px; letter-spacing: 1px; color: var(--accent);
+    display: flex; align-items: center; gap: 4px;
+  }
+  #cam-rec::before {
+    content: ''; width: 5px; height: 5px; border-radius: 50%;
+    background: var(--accent); box-shadow: 0 0 6px var(--accent);
+    animation: blink 1.5s ease infinite;
+  }
+
+  /* ── Faders ── */
+  #faders-section {
+    padding: 10px 10px 8px;
+    background: var(--panel);
+    border-top: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  #faders-title {
+    font-size: 7px; letter-spacing: 3px; color: var(--muted);
+    text-transform: uppercase; margin-bottom: 10px;
+  }
+
+  #faders {
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+  }
+
+  .fader-col {
+    display: flex; flex-direction: column;
+    align-items: center; gap: 5px;
+  }
+
+  .fader-val {
+    font-size: 7px; color: var(--muted);
+    min-width: 32px; text-align: center;
+    letter-spacing: .5px;
+  }
+
+  .fader-track {
+    width: 30px; height: 110px;
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(255,255,255,0.07);
+    border-radius: 15px; overflow: hidden;
+    position: relative; cursor: ns-resize;
+  }
+
+  .fader-fill {
+    position: absolute; bottom: 0; left: 0; right: 0;
+    border-radius: 15px; transition: height 0.07s ease;
+  }
+
+  .fader-fill.vol   { background: var(--vol);   box-shadow: 0 -6px 14px var(--vol); }
+  .fader-fill.pitch { background: var(--pitch); box-shadow: 0 -6px 14px var(--pitch); }
+  .fader-fill.bass  { background: var(--bass);  box-shadow: 0 -6px 14px var(--bass); }
+  .fader-fill.treb  { background: var(--treb);  box-shadow: 0 -6px 14px var(--treb); }
+  .fader-fill.spd   { background: var(--spd);   box-shadow: 0 -6px 14px var(--spd); }
+
+  /* Center line (neutral) — brighter on EQ faders so users see the 0-point */
+  .fader-track::after {
+    content: ''; position: absolute; top: 50%; left: 3px; right: 3px;
+    height: 1px; background: rgba(255,255,255,0.22);
+    box-shadow: 0 0 4px rgba(255,255,255,0.15);
+  }
+
+  .fader-label {
+    font-size: 7px; letter-spacing: 1.5px; text-transform: uppercase;
+    font-weight: 700;
+  }
+  .fader-label.vol   { color: var(--vol); }
+  .fader-label.pitch { color: var(--pitch); }
+  .fader-label.bass  { color: var(--bass); }
+  .fader-label.treb  { color: var(--treb); }
+  .fader-label.spd   { color: var(--spd); }
+
+  /* Active fader — glows when hand gesture is controlling it */
+  .fader-col.fader-active .fader-track {
+    border-color: rgba(255,255,255,0.35);
+    box-shadow: 0 0 12px rgba(255,255,255,0.12);
+  }
+  .fader-col.fader-active .fader-val  { color: #fff; }
+  .fader-col.fader-active .fader-label { text-shadow: 0 0 8px currentColor; }
+
+  /* ── Visualizer ── */
+  #viz-wrap {
+    border-top: 1px solid var(--border);
+    padding: 0;
+    flex-shrink: 0;
+  }
+  #viz-canvas { display: block; width: 340px; height: 40px; }
+
+  /* ── Status Bar ── */
+  #status-bar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 5px 12px;
+    border-top: 1px solid var(--border);
+    background: var(--panel);
+    flex-shrink: 0;
+  }
+
+  #hand-status { display: flex; align-items: center; gap: 5px; }
+
+  #hand-dot {
+    width: 5px; height: 5px; border-radius: 50%;
+    background: var(--muted); transition: all .3s;
+  }
+  #hand-dot.on { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+
+  .stat-txt {
+    font-size: 7px; letter-spacing: 1.5px;
+    text-transform: uppercase; color: var(--muted);
+  }
+  .stat-txt.active { color: var(--accent); }
+
+  /* ── Loading ── */
+  #loading {
+    position: fixed; inset: 0;
+    background: var(--bg);
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 14px;
+    z-index: 1000;
+  }
+  #loading.gone { display: none; }
+
+  .spinner {
+    width: 28px; height: 28px;
+    border: 2px solid rgba(0,255,200,.15);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  #load-msg {
+    font-size: 8px; letter-spacing: 3px;
+    text-transform: uppercase; color: var(--accent);
+  }
+
+  /* ── Gesture Guide ── */
+  #guide {
+    position: absolute; inset: 8px; bottom: auto;
+    background: rgba(0,0,0,.96);
+    border: 1px solid var(--border);
+    border-radius: 10px; padding: 12px;
+    z-index: 200; display: none;
+  }
+  #guide.show { display: block; }
+
+  .guide-row {
+    display: flex; align-items: center;
+    padding: 4px 0; gap: 10px;
+    border-bottom: 1px solid rgba(255,255,255,.04);
+    font-size: 9px; line-height: 1.4;
+  }
+  .guide-row:last-child { border-bottom: none; }
+  .guide-key { min-width: 70px; font-size: 7px; letter-spacing: 1px; text-transform: uppercase; }
+
+  .guide-row:nth-child(1) .guide-key { color: var(--vol); }
+  .guide-row:nth-child(2) .guide-key { color: var(--pitch); }
+  .guide-row:nth-child(3) .guide-key { color: var(--bass); }
+  .guide-row:nth-child(4) .guide-key { color: var(--treb); }
+  .guide-row:nth-child(5) .guide-key { color: var(--spd); }
+  .guide-row:nth-child(6) .guide-key { color: #e0e0e0; }
+
+  .guide-close {
+    margin-top: 10px; width: 100%; padding: 6px;
+    background: rgba(0,255,200,.08); border: 1px solid var(--border);
+    color: var(--accent); font-family: inherit;
+    font-size: 8px; letter-spacing: 2px; text-transform: uppercase;
+    cursor: pointer; border-radius: 6px;
+  }
+</style>
+</head>
+<body>
+
+<!-- Loading -->
+<div id="loading">
+  <div class="spinner"></div>
+  <div id="load-msg">INITIALIZING</div>
+</div>
+
+<!-- Gesture Guide -->
+<div id="guide">
+  <div class="guide-row"><span class="guide-key">✋ OPEN PALM</span><span>VOL — raise/lower hand</span></div>
+  <div class="guide-row"><span class="guide-key">✌️ PEACE</span><span>PITCH — raise/lower hand</span></div>
+  <div class="guide-row"><span class="guide-key">☝️ POINT</span><span>BASS — raise/lower hand</span></div>
+  <div class="guide-row"><span class="guide-key">🤙 PINKY UP</span><span>TREBLE — raise/lower hand</span></div>
+  <div class="guide-row"><span class="guide-key">👍 THUMB UP</span><span>SPEED — raise/lower hand</span></div>
+  <div class="guide-row"><span class="guide-key">✊ FIST</span><span>Play / Pause toggle</span></div>
+  <button class="guide-close" id="guide-close">CLOSE</button>
+</div>
+
+<!-- Header -->
+<div id="header">
+  <div class="logo"><div class="logo-dot"></div>GESTURE CTRL</div>
+  <div class="hdr-btns">
+    <button class="hbtn" id="btn-guide" title="Controls">?</button>
+    <button class="hbtn" id="btn-cam"   title="Hide camera">👁</button>
+  </div>
+</div>
+
+<!-- Camera -->
+<div id="cam-wrap">
+  <video id="input-video" autoplay playsinline muted></video>
+  <canvas id="output-canvas"></canvas>
+  <div id="no-hand-msg">SHOW HAND TO CAMERA</div>
+  <div id="cam-rec">REC</div>
+</div>
+
+<!-- Faders -->
+<div id="faders-section">
+  <div id="faders-title">FINGER MIXER</div>
+  <div id="faders">
+
+    <div class="fader-col" data-p="index">
+      <div class="fader-val" id="v-vol">100%</div>
+      <div class="fader-track"><div class="fader-fill vol" id="f-vol" style="height:100%"></div></div>
+      <div class="fader-label vol">VOL</div>
+    </div>
+
+    <div class="fader-col" data-p="middle">
+      <div class="fader-val" id="v-pitch">+0</div>
+      <div class="fader-track"><div class="fader-fill pitch" id="f-pitch" style="height:50%"></div></div>
+      <div class="fader-label pitch">PITCH</div>
+    </div>
+
+    <div class="fader-col" data-p="ring">
+      <div class="fader-val" id="v-bass">+0</div>
+      <div class="fader-track"><div class="fader-fill bass" id="f-bass" style="height:50%"></div></div>
+      <div class="fader-label bass">BASS</div>
+    </div>
+
+    <div class="fader-col" data-p="pinky">
+      <div class="fader-val" id="v-treb">+0</div>
+      <div class="fader-track"><div class="fader-fill treb" id="f-treb" style="height:50%"></div></div>
+      <div class="fader-label treb">TREB</div>
+    </div>
+
+    <div class="fader-col" data-p="thumb">
+      <div class="fader-val" id="v-spd">1.0×</div>
+      <div class="fader-track"><div class="fader-fill spd" id="f-spd" style="height:50%"></div></div>
+      <div class="fader-label spd">SPD</div>
+    </div>
+
+  </div>
+</div>
+
+<!-- Visualizer -->
+<div id="viz-wrap">
+  <canvas id="viz-canvas" width="340" height="40"></canvas>
+</div>
+
+<!-- Status -->
+<div id="status-bar">
+  <div id="hand-status">
+    <div id="hand-dot"></div>
+    <span class="stat-txt" id="hand-txt">NO HAND</span>
+  </div>
+  <span class="stat-txt" id="vid-status">NO VIDEO</span>
+</div>
+
+<!-- MediaPipe Tasks Vision (modern API, no Emscripten compat issues) -->
+<script type="module" src="overlay.js"></script>
+</body>
+</html>

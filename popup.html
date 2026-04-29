@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Gesture Control</title>
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --bg:     #000;
+    --panel:  #0a0a12;
+    --border: rgba(0,255,200,.13);
+    --accent: #00ffc8;
+    --muted:  #3a3a3a;
+    --text:   #c8c8c8;
+  }
+
+  body {
+    width: 270px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Courier New', monospace;
+    font-size: 10px;
+    overflow: hidden;
+  }
+
+  body::after {
+    content: '';
+    position: fixed; inset: 0;
+    background: repeating-linear-gradient(
+      transparent, transparent 2px,
+      rgba(0,0,0,.1) 2px, rgba(0,0,0,.1) 4px
+    );
+    pointer-events: none;
+  }
+
+  /* Header */
+  #hdr {
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 16px 12px;
+  }
+
+  .logo {
+    display: flex; align-items: center; gap: 7px;
+    font-size: 10px; letter-spacing: 3px;
+    text-transform: uppercase; color: var(--accent); font-weight: bold;
+  }
+  .logo-dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--accent); box-shadow: 0 0 8px var(--accent);
+    animation: blink 2s ease infinite;
+  }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+  .sub {
+    margin-top: 3px;
+    font-size: 7px; letter-spacing: 2px; color: var(--muted);
+    text-transform: uppercase;
+  }
+
+  /* Body */
+  #body { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+
+  /* Toggle row */
+  .toggle-row {
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .tgl-lbl {
+    font-size: 8px; letter-spacing: 2px;
+    text-transform: uppercase; color: #585858;
+  }
+
+  .toggle {
+    position: relative; width: 42px; height: 22px;
+    background: #111; border: 1px solid var(--muted);
+    border-radius: 11px; cursor: pointer; transition: all .2s;
+  }
+  .toggle::after {
+    content: ''; position: absolute;
+    width: 16px; height: 16px; border-radius: 50%;
+    background: var(--muted); top: 2px; left: 2px;
+    transition: all .22s;
+  }
+  .toggle.on {
+    background: rgba(0,255,200,.1);
+    border-color: rgba(0,255,200,.5);
+    box-shadow: 0 0 12px rgba(0,255,200,.2);
+  }
+  .toggle.on::after {
+    background: var(--accent);
+    left: 22px;
+    box-shadow: 0 0 8px var(--accent);
+  }
+
+  /* Finger map */
+  .map {
+    border: 1px solid #161616; border-radius: 8px;
+    background: #080808; overflow: hidden;
+  }
+
+  .map-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 6px 10px;
+    border-bottom: 1px solid #0f0f0f;
+    font-size: 8px;
+  }
+  .map-row:last-child { border-bottom: none; }
+
+  .map-key   { text-transform: uppercase; letter-spacing: 1px; color: #555; }
+  .map-val   { letter-spacing: 1px; }
+
+  .map-row:nth-child(1) .map-val { color: #00ffc8; }
+  .map-row:nth-child(2) .map-val { color: #ff6b35; }
+  .map-row:nth-child(3) .map-val { color: #a855f7; }
+  .map-row:nth-child(4) .map-val { color: #3b82f6; }
+  .map-row:nth-child(5) .map-val { color: #fbbf24; }
+  .map-row:nth-child(6) .map-val { color: #e0e0e0; }
+
+  .status-badge {
+    padding: 5px 10px;
+    border-radius: 6px;
+    background: #0a0a0a;
+    border: 1px solid #181818;
+    font-size: 7px; letter-spacing: 2px; text-transform: uppercase;
+    text-align: center;
+    color: var(--muted);
+    transition: all .25s;
+  }
+  .status-badge.on {
+    border-color: rgba(0,255,200,.3);
+    color: var(--accent);
+    background: rgba(0,255,200,.05);
+    box-shadow: 0 0 16px rgba(0,255,200,.08);
+  }
+
+  .hint {
+    font-size: 7px; letter-spacing: .5px; line-height: 1.7;
+    color: #2c2c2c; text-align: center;
+  }
+</style>
+</head>
+<body>
+<div id="hdr">
+  <div class="logo"><div class="logo-dot"></div>GESTURE CTRL</div>
+  <div class="sub">YOUTUBE DJ CONTROL</div>
+</div>
+
+<div id="body">
+
+  <div class="toggle-row">
+    <span class="tgl-lbl">CAMERA CONTROL</span>
+    <div class="toggle" id="toggle"></div>
+  </div>
+
+  <div class="status-badge" id="badge">INACTIVE</div>
+
+  <div class="map">
+    <div class="map-row"><span class="map-key">✋ OPEN PALM</span><span class="map-val">VOLUME</span></div>
+    <div class="map-row"><span class="map-key">✌️ PEACE</span><span class="map-val">PITCH</span></div>
+    <div class="map-row"><span class="map-key">☝️ POINT</span><span class="map-val">BASS EQ</span></div>
+    <div class="map-row"><span class="map-key">🤙 PINKY UP</span><span class="map-val">TREBLE EQ</span></div>
+    <div class="map-row"><span class="map-key">👍 THUMB UP</span><span class="map-val">SPEED</span></div>
+    <div class="map-row"><span class="map-key">✊ FIST</span><span class="map-val">PLAY / PAUSE</span></div>
+  </div>
+
+  <div class="hint">
+    Make a gesture to select a control.<br>
+    Then raise or lower your hand to adjust it.
+  </div>
+
+</div>
+
+<script src="popup.js"></script>
+</body>
+</html>
